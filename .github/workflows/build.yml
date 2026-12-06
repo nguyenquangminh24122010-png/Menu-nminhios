@@ -23,6 +23,13 @@ jobs:
           Expand-Archive -LiteralPath '.\kit.zip' -DestinationPath '.' -Force
           Get-ChildItem '.\kit' | Select-Object Name, Length
 
+      - name: Xac nhan kit B10
+        shell: pwsh
+        run: |
+          $tag = Select-String -Path '.\kit\menu\source\MizzeSharedAuth.cs' -Pattern 'return "B10"' -SimpleMatch
+          if (-not $tag) { throw 'kit.zip nay khong phai ban B10 - upload nham file' }
+          Write-Host 'KIT B10 OK'
+
       - name: Build patch
         shell: pwsh
         working-directory: ./kit
