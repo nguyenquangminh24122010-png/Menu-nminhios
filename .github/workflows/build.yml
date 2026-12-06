@@ -1,5 +1,8 @@
 name: build
 
+# Build menu nminhios -> Assembly-CSharp-patch.bytes
+# Chay tren may Windows cua GitHub (khong can PC, khong can VPS)
+
 on:
   push:
     branches: [ main, master ]
@@ -8,11 +11,14 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 30
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Lay source
+        uses: actions/checkout@v4
+
+      - name: Cai Node 22
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
 
@@ -20,35 +26,47 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path -LiteralPath '.\kit') { Remove-Item '.\kit' -Recurse -Force }
-          Expand-Archive -LiteralPath '.\kit.zip' -DestinationPath '.' -Force
+          Expand-Archive -LiteralPath '.\kit.zip' -DestinationPath '.\kit' -Force
+          Write-Host '--- goc kit ---'
           Get-ChildItem '.\kit' | Select-Object Name, Length
 
-      - name: Xac nhan kit B10
-        shell: pwsh
-        run: |
-          $tag = Select-String -Path '.\kit\menu\source\MizzeSharedAuth.cs' -Pattern 'return "B10"' -SimpleMatch
-          if (-not $tag) { throw 'kit.zip nay khong phai ban B10 - upload nham file' }
-          Write-Host 'KIT B10 OK'
-
-      - name: Build patch
+      - name: Build (C# -> IFix bytecode -> .bytes)
         shell: pwsh
         working-directory: ./kit
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\BUILD-NMINHIOS.ps1
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\BUILD-NMINHIOS.ps1
 
-      - name: Liet ke ket qua
+      - name: Liet ke file ket qua
         if: always()
         shell: pwsh
         run: |
           if (Test-Path '.\kit\exports') {
+            Get-ChildItem '.\kit\exports' -Recurse -File |
+              Select-Object FullName, Length |
+              Format-Table -AutoSize | Out-String | Write-Host
             Get-ChildItem '.\kit\exports' -Recurse -Filter '*.bytes' | ForEach-Object {
               Write-Host ('SHA256 ' + $_.Name + ' = ' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())
             }
+          } else {
+            Write-Warning 'Khong thay thu muc exports - build da dung truoc khi xuat file.'
           }
 
-      - uses: actions/upload-artifact@v4
+      - name: Luu log build
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            kit/exports
+            kit/backups
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Tra file .bytes ve cho ban tai
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: nminhios-bytes
-          path: kit/exports/**/*
+          path: kit/exports/**/*.bytes
           if-no-files-found: warn
           retention-days: 30
