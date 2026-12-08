@@ -1,7 +1,4 @@
-name: build
-
-# Build menu nminhios -> Assembly-CSharp-patch.bytes
-# Chay tren may Windows cua GitHub (khong can PC, khong can VPS)
+name: IPA NEXUS Build
 
 on:
   push:
@@ -14,59 +11,70 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Lay source
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Cai Node 22
+      - name: Setup Node 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Giai nen kit
+      - name: Extract kit
         shell: pwsh
         run: |
-          if (Test-Path -LiteralPath '.\kit') { Remove-Item '.\kit' -Recurse -Force }
-          Expand-Archive -LiteralPath '.\kit.zip' -DestinationPath '.\kit' -Force
-          Write-Host '--- goc kit ---'
-          Get-ChildItem '.\kit' | Select-Object Name, Length
+          if (Test-Path -LiteralPath '.\\kit') {
+            Remove-Item '.\\kit' -Recurse -Force
+          }
+          if (-not (Test-Path -LiteralPath '.\\kit.zip' -PathType Leaf)) {
+            throw 'kit.zip was not found at the repository root.'
+          }
+          Expand-Archive -LiteralPath '.\\kit.zip' -DestinationPath '.\\kit' -Force
+          if (-not (Test-Path -LiteralPath '.\\kit\\BUILD-NMINHIOS.ps1' -PathType Leaf)) {
+            throw 'BUILD-NMINHIOS.ps1 is missing inside kit.zip.'
+          }
+          Write-Host '--- extracted kit root ---'
+          Get-ChildItem '.\\kit' | Select-Object Name, Length
 
-      - name: Build (C# -> IFix bytecode -> .bytes)
+      - name: Build IPA NEXUS
         shell: pwsh
         working-directory: ./kit
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\BUILD-NMINHIOS.ps1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\\BUILD-NMINHIOS.ps1
+          if ($LASTEXITCODE -ne 0) {
+            throw "IPA NEXUS build failed with exit code $LASTEXITCODE"
+          }
 
-      - name: Liet ke file ket qua
+      - name: List build outputs
         if: always()
         shell: pwsh
         run: |
-          if (Test-Path '.\kit\exports') {
-            Get-ChildItem '.\kit\exports' -Recurse -File |
+          if (Test-Path '.\\kit\\exports') {
+            Get-ChildItem '.\\kit\\exports' -Recurse -File |
               Select-Object FullName, Length |
               Format-Table -AutoSize | Out-String | Write-Host
-            Get-ChildItem '.\kit\exports' -Recurse -Filter '*.bytes' | ForEach-Object {
+            Get-ChildItem '.\\kit\\exports' -Recurse -Filter '*.bytes' | ForEach-Object {
               Write-Host ('SHA256 ' + $_.Name + ' = ' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())
             }
           } else {
-            Write-Warning 'Khong thay thu muc exports - build da dung truoc khi xuat file.'
+            Write-Warning 'No exports directory found; build stopped before export.'
           }
 
-      - name: Luu log build
+      - name: Upload build logs and backups
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
+          name: ipa-nexus-build-log
           path: |
             kit/exports
             kit/backups
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Tra file .bytes ve cho ban tai
+      - name: Upload IPA NEXUS bytes
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nminhios-bytes
+          name: ipa-nexus-bytes
           path: kit/exports/**/*.bytes
           if-no-files-found: warn
           retention-days: 30
